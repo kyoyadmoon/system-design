@@ -1,0 +1,53 @@
+services:
+  edge:
+    image: nginx:1.27-alpine
+    container_name: rl-edge
+    ports:
+      - "8001:8000"
+    volumes:
+      - ./edge/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - limiter
+    restart: unless-stopped
+
+  limiter:
+    build: ./limiter
+    # No container_name: Compose auto-names replicas as <project>-limiter-<n>,
+    # which is what makes scale-out demos show limiter-1 / limiter-2.
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      APP_URL: http://app:8000
+      BUCKET_SIZE: ${BUCKET_SIZE:-20}
+      REFILL_RATE_PER_SEC: ${REFILL_RATE_PER_SEC:-5}
+    depends_on:
+      redis:
+        condition: service_healthy
+      app:
+        condition: service_started
+    restart: unless-stopped
+
+  app:
+    build: ./app
+    container_name: rl-app
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: rl-redis
+    ports:
+      - "6381:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 5
+    restart: unless-stopped
+
+  loadgen:
+    build: ./loadgen
+    profiles: ["demo"]  # hidden from `docker compose up`; run via `docker compose run`
+    working_dir: /srv
+    environment:
+      TARGET_URL: http://edge:8000/api
+    depends_on:
+      - edge
