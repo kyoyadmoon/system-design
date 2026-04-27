@@ -43,6 +43,22 @@ services:
       retries: 5
     restart: unless-stopped
 
+  dashboard:
+    build: ./dashboard
+    container_name: rl-dashboard
+    ports:
+      - "8002:8000"
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      EDGE_URL: http://edge:8000
+      BUCKET_KEY_CLIENT_ID: dashboard-demo
+    depends_on:
+      redis:
+        condition: service_healthy
+      edge:
+        condition: service_started
+    restart: unless-stopped
+
   loadgen:
     build: ./loadgen
     profiles: ["demo"]  # hidden from `docker compose up`; run via `docker compose run`

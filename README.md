@@ -24,7 +24,7 @@ docker compose up -d --build
 docker compose down -v
 ```
 
-Each example picks a unique port range (example 01 uses `:8001` and `:6381`) so you can run several in parallel if you want to compare them.
+Each example picks a unique port range (example 01 uses `:8001` for the edge, `:8002` for the browser dashboard, and `:6381` for Redis) so you can run several in parallel if you want to compare them.
 
 ## Requirements
 

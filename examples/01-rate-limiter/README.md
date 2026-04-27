@@ -141,20 +141,28 @@ Most common in production. Lowest latency, language-agnostic, strongest isolatio
 ```mermaid
 flowchart LR
     LG[loadgen<br/>load.py] --> E[edge<br/>Nginx :8001]
+    B[browser :8002] -- POST /demo/* --> D[dashboard<br/>FastAPI]
+    D -- httpx --> E
     E --> L1[limiter-1<br/>FastAPI]
     E --> L2[limiter-2<br/>FastAPI]
     L1 -- EVAL Lua --> R[(redis :6381<br/>atomic coordinator)]
     L2 -- EVAL Lua --> R
+    L1 -- PUBLISH rl:events --> R
+    L2 -- PUBLISH rl:events --> R
     L1 -- proxy on accept --> A[app<br/>FastAPI]
     L2 -- proxy on accept --> A
+    R -- SUBSCRIBE rl:events --> D
+    D -. SSE /events .-> B
 
     classDef stateless fill:#e8f5e9,stroke:#43a047
     classDef stateful fill:#fff3e0,stroke:#fb8c00
     classDef protected fill:#e3f2fd,stroke:#1976d2
-    class L1,L2 stateless
+    class L1,L2,D stateless
     class R stateful
     class A protected
 ```
+
+The dashed SSE edge and `rl:events` pub/sub channel are observability only — the limiter publishes one JSON event per decision (fire-and-forget), and any number of `dashboard` consumers can fan out the stream to connected browsers without affecting the rate-limiting hot path.
 
 Request flow:
 1. `loadgen` hits `edge:8001`.
@@ -192,6 +200,25 @@ Tear down:
 ```bash
 docker compose down -v
 ```
+
+---
+
+## 7.5 Interactive visualizer (browser)
+
+Open **http://localhost:8002** for a live view:
+
+- **Animated bucket** on the left — fill height tracks the *real* `tokens` value the Lua script just returned from Redis. Green ✓ flies out on each accept; red ✗ flashes on each reject.
+- **Per-instance bar chart** — cumulative requests per `limiter-N`. Scale to 2 limiters and the bar splits.
+- **Accept/reject line chart** — rolling 30-second per-second 200/429 counts.
+- **Recent events log** — raw decisions as they stream over SSE.
+- **Buttons** — `Single`, `Steady`, `Burst`, `Sustained`, `Reset`. They `POST /demo/*` to the `dashboard` service, which fires real HTTP load against `edge` from inside the compose network using `X-Client-Id: dashboard-demo`. The bucket you see drain is the same Redis key the loadgen scenarios touch.
+
+How it works under the hood:
+1. Each `limiter` decision publishes one JSON event to Redis channel `rl:events` (fire-and-forget, non-blocking).
+2. The `dashboard` service `SUBSCRIBE`s and re-broadcasts every event over Server-Sent Events at `GET /events`.
+3. The browser's `EventSource` updates the bucket fill, spawns animations, and feeds the charts.
+
+Try it: open the page, click `Burst`, and watch the bucket drain to 0 in real time, then refill at the configured rate. Then in another terminal run `docker compose run --rm --no-deps loadgen ./scenarios.sh burst` — the same dashboard animates that traffic too, proving Redis pub/sub fans out cleanly across producers.
 
 ---
 

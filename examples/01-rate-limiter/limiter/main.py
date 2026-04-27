@@ -1,3 +1,5 @@
+import asyncio
+import json
 import math
 import os
 import socket
@@ -10,6 +12,8 @@ from fastapi.responses import JSONResponse, Response
 from redis.asyncio import Redis
 
 from token_bucket import TokenBucket
+
+EVENTS_CHANNEL = "rl:events"
 
 INSTANCE_ID = os.getenv("HOSTNAME", socket.gethostname())
 REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379/0")
@@ -61,11 +65,32 @@ async def healthz():
     }
 
 
+def _publish_event(redis: Redis, event: dict) -> None:
+    # Fire-and-forget: pub/sub is observability, never block the limiter on it.
+    async def _send():
+        try:
+            await redis.publish(EVENTS_CHANNEL, json.dumps(event))
+        except Exception:
+            pass
+    asyncio.create_task(_send())
+
+
 @service.get("/api")
 async def api(request: Request):
     key = client_key(request)
     now_ms = int(time.time() * 1000)
     decision = await service.state.limiter.check(key, now_ms)
+
+    _publish_event(service.state.redis, {
+        "ts_ms": now_ms,
+        "instance": INSTANCE_ID,
+        "status": 200 if decision.allowed else 429,
+        "remaining": round(decision.remaining, 3),
+        "retry_after_ms": decision.retry_after_ms,
+        "client_id": key,
+        "bucket_size": BUCKET_SIZE,
+        "refill_per_sec": REFILL_RATE_PER_SEC,
+    })
 
     if not decision.allowed:
         retry_after_s = max(1, math.ceil(decision.retry_after_ms / 1000))

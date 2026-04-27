@@ -23,9 +23,9 @@ Each example reserves its own port range on the host so multiple examples can ru
 
 | Example | Host ports |
 |---|---|
-| 01-rate-limiter | `8001` (edge), `6381` (redis) |
+| 01-rate-limiter | `8001` (edge), `8002` (dashboard), `6381` (redis) |
 
-When adding a new example, bump to the next free range (`8002`/`6382`, etc.).
+When adding a new example, bump to the next free range (`8003`/`6382`, etc.).
 
 ## README structure
 

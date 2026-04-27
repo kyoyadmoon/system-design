@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Token Bucket Visualizer</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1>Token Bucket Visualizer</h1>
+        <div class="config">
+            <span>bucket=<b id="cfg-bucket">…</b></span>
+            <span>refill=<b id="cfg-refill">…</b>/s</span>
+            <span class="status" id="sse-status">connecting…</span>
+        </div>
+    </header>
+
+    <main class="grid">
+        <!-- LEFT: animated bucket -->
+        <section class="bucket-panel">
+            <h2>Bucket (real Redis state)</h2>
+            <div class="bucket-stage">
+                <svg id="bucket" viewBox="0 0 200 320" preserveAspectRatio="xMidYMid meet">
+                    <defs>
+                        <linearGradient id="waterGradient" x1="0" x2="0" y1="0" y2="1">
+                            <stop offset="0%"  stop-color="#58a6ff"/>
+                            <stop offset="100%" stop-color="#1f6feb"/>
+                        </linearGradient>
+                    </defs>
+                    <!-- bucket walls -->
+                    <path d="M 30 20 L 30 290 Q 30 300 40 300 L 160 300 Q 170 300 170 290 L 170 20"
+                          class="bucket-walls" />
+                    <!-- water/tokens fill -->
+                    <rect id="bucket-fill" x="32" y="290" width="136" height="0" class="bucket-fill" />
+                    <!-- capacity ticks -->
+                    <g id="bucket-ticks"></g>
+                </svg>
+                <div class="bucket-readout">
+                    <div class="readout-current" id="readout-current">—</div>
+                    <div class="readout-divider">/ <span id="readout-cap">—</span></div>
+                    <div class="readout-label">tokens</div>
+                </div>
+                <!-- floating accept/reject animations -->
+                <div id="fly-layer" class="fly-layer"></div>
+            </div>
+            <p class="bucket-help">Each accepted request takes one token (green ✓ flies out). Each rejected request bounces off (red ✗). The fill height is the live <code>tokens</code> value the Lua script computed in Redis.</p>
+        </section>
+
+        <!-- RIGHT: charts + log -->
+        <section class="charts-panel">
+            <div class="chart-card">
+                <h2>Per-instance requests</h2>
+                <canvas id="instance-chart"></canvas>
+            </div>
+            <div class="chart-card">
+                <h2>Accept / reject (rolling 30s)</h2>
+                <canvas id="rate-chart"></canvas>
+            </div>
+            <div class="chart-card log-card">
+                <h2>Recent events</h2>
+                <pre id="event-log"></pre>
+            </div>
+        </section>
+    </main>
+
+    <footer class="controls">
+        <button id="btn-single"    data-scenario="single">Single request</button>
+        <button id="btn-steady"    data-scenario="steady">Steady (5 rps × 5s)</button>
+        <button id="btn-burst"     data-scenario="burst">Burst (40 + 2 rps tail)</button>
+        <button id="btn-sustained" data-scenario="sustained">Sustained (15 rps × 5s)</button>
+        <button id="btn-reset"     data-scenario="reset" class="secondary">Reset bucket</button>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
