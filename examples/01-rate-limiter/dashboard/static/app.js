@@ -21,14 +21,18 @@ const els = {
 
 let bucketSize = 20;
 let refillPerSec = 5;
-let lastRemaining = bucketSize;
+// Truth from the most recent SSE event. Between events the bucket silently
+// refills in Redis, so we extrapolate forward client-side and re-sync on every
+// new event.
+let truthRemaining = bucketSize;
+let truthAtMs = Date.now();
 
 const counters = { byInstance: new Map(), perSecond: new Map() };
 let instanceChart, rateChart;
 
 // ---------- bucket animation ----------
 
-function setBucketFill(remaining) {
+function renderBucketFill(remaining) {
     const clamped = Math.max(0, Math.min(bucketSize, remaining));
     const ratio = bucketSize > 0 ? clamped / bucketSize : 0;
     const h = SVG_HEIGHT * ratio;
@@ -37,8 +41,21 @@ function setBucketFill(remaining) {
     els.bucketFill.classList.toggle('empty', clamped < 1);
     els.readoutCurrent.textContent = clamped.toFixed(1);
     els.readoutCurrent.classList.toggle('empty', clamped < 1);
-    lastRemaining = clamped;
 }
+
+function setTruth(remaining) {
+    truthRemaining = Math.max(0, Math.min(bucketSize, remaining));
+    truthAtMs = Date.now();
+    renderBucketFill(truthRemaining);
+}
+
+function tickRefill() {
+    const elapsedS = (Date.now() - truthAtMs) / 1000;
+    const predicted = Math.min(bucketSize, truthRemaining + elapsedS * refillPerSec);
+    renderBucketFill(predicted);
+}
+
+setInterval(tickRefill, 100);
 
 function renderTicks() {
     els.bucketTicks.innerHTML = '';
@@ -185,7 +202,7 @@ function setStatus(text, cls) {
 function handleEvent(evt) {
     if (evt.control) {
         if (evt.control === 'reset') {
-            setBucketFill(bucketSize);
+            setTruth(bucketSize);
             counters.byInstance.clear();
             counters.perSecond.clear();
             instanceChart.data.labels = [];
@@ -211,7 +228,7 @@ function handleEvent(evt) {
         els.cfgRefill.textContent = refillPerSec;
     }
 
-    setBucketFill(evt.remaining);
+    setTruth(evt.remaining);
     spawnFlyToken(evt.status === 200 ? 'accept' : 'reject');
     trackInstance(evt.instance || 'unknown');
     trackRate(evt.ts_ms, evt.status);
@@ -286,7 +303,7 @@ async function loadConfig() {
     els.cfgRefill.textContent = refillPerSec;
     els.readoutCap.textContent = bucketSize;
     renderTicks();
-    setBucketFill(bucketSize);
+    setTruth(bucketSize);
 }
 
 (async function main() {
