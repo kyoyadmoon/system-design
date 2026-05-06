@@ -30,6 +30,7 @@ header {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 16px;
 }
 header h1 {
     margin: 0;
@@ -38,10 +39,15 @@ header h1 {
 }
 .config {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 16px;
     color: var(--muted);
     font-family: ui-monospace, SF Mono, Menlo, monospace;
     font-size: 13px;
+}
+.config span {
+    white-space: nowrap;
 }
 .config b { color: var(--text); }
 .status {

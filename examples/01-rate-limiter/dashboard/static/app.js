@@ -6,6 +6,7 @@ const SVG_BOTTOM = 290;    // y of the bottom of the bucket interior
 const SVG_HEIGHT = SVG_BOTTOM - SVG_TOP;
 const LOG_MAX = 50;
 const RATE_WINDOW_S = 30;
+const REFILL_VISUAL_TICK_MS = 100;
 
 const els = {
     cfgBucket: document.getElementById('cfg-bucket'),
@@ -50,12 +51,13 @@ function setTruth(remaining) {
 }
 
 function tickRefill() {
-    const elapsedS = (Date.now() - truthAtMs) / 1000;
-    const predicted = Math.min(bucketSize, truthRemaining + elapsedS * refillPerSec);
+    const elapsedTicks = Math.floor((Date.now() - truthAtMs) / REFILL_VISUAL_TICK_MS);
+    const refillPerTick = refillPerSec * (REFILL_VISUAL_TICK_MS / 1000);
+    const predicted = Math.min(bucketSize, truthRemaining + elapsedTicks * refillPerTick);
     renderBucketFill(predicted);
 }
 
-setInterval(tickRefill, 100);
+setInterval(tickRefill, REFILL_VISUAL_TICK_MS);
 
 function renderTicks() {
     els.bucketTicks.innerHTML = '';

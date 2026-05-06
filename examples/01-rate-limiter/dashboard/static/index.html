@@ -9,8 +9,8 @@
     <header>
         <h1>Token Bucket Visualizer</h1>
         <div class="config">
-            <span>bucket=<b id="cfg-bucket">…</b></span>
-            <span>refill=<b id="cfg-refill">…</b>/s</span>
+            <span>BUCKET_SIZE=<b id="cfg-bucket">…</b></span>
+            <span>REFILL_RATE_PER_SEC=<b id="cfg-refill">…</b> tokens/sec</span>
             <span class="status" id="sse-status">connecting…</span>
         </div>
     </header>
@@ -43,7 +43,7 @@
                 <!-- floating accept/reject animations -->
                 <div id="fly-layer" class="fly-layer"></div>
             </div>
-            <p class="bucket-help">Each accepted request takes one token (green ✓ flies out). Each rejected request bounces off (red ✗). The fill height is the live <code>tokens</code> value the Lua script computed in Redis.</p>
+            <p class="bucket-help">Each accepted request takes one token (green ✓ flies out). Each rejected request bounces off (red ✗). The fill height syncs to the live <code>tokens</code> value returned by Redis, then advances locally in 100ms refill ticks. With the default <code>REFILL_RATE_PER_SEC=5</code>, that visible refill step is 0.5 token per tick.</p>
         </section>
 
         <!-- RIGHT: charts + log -->
