@@ -10,6 +10,7 @@ Three jobs:
 
 import asyncio
 import json
+import math
 import os
 import time
 import uuid
@@ -49,12 +50,35 @@ async def healthz():
 @service.get("/config")
 async def config():
     """Surface limiter config so the frontend can size the bucket correctly."""
+    cfg = await _limiter_config()
+    return {"ok": True, **cfg, "scenario_plan": _scenario_plan(cfg), "demo_client_id": DEMO_CLIENT_ID}
+
+
+async def _limiter_config() -> dict:
+    """Read limiter config through edge, falling back to compose defaults."""
     try:
         r = await service.state.http.get("/healthz")
         cfg = r.json().get("config", {})
-        return {"ok": True, **cfg, "demo_client_id": DEMO_CLIENT_ID}
-    except Exception as e:
-        return {"ok": False, "error": str(e), "demo_client_id": DEMO_CLIENT_ID}
+        return {
+            "bucket_size": int(cfg.get("bucket_size", 20)),
+            "refill_per_sec": float(cfg.get("refill_per_sec", 5)),
+        }
+    except Exception:
+        return {"bucket_size": 20, "refill_per_sec": 5.0}
+
+
+def _scenario_plan(cfg: dict) -> dict:
+    bucket_size = max(1, int(cfg["bucket_size"]))
+    refill_per_sec = max(0.1, float(cfg["refill_per_sec"]))
+    sustained_rps = max(refill_per_sec * 3, refill_per_sec + 2)
+    return {
+        "drain_count": bucket_size,
+        "burst_count": bucket_size + max(5, math.ceil(bucket_size * 0.25)),
+        "burst_tail_rps": refill_per_sec,
+        "burst_tail_duration": min(20, max(6, math.ceil(3 / refill_per_sec))),
+        "sustained_rps": sustained_rps,
+        "sustained_duration": min(20, max(5, math.ceil(bucket_size / (sustained_rps - refill_per_sec) + 3))),
+    }
 
 
 @service.get("/events")
@@ -107,7 +131,7 @@ async def _fire_one(client_id: str):
 
 async def _scenario_steady(rps: float, duration: float, client_id: str):
     interval = 1.0 / rps
-    total = int(rps * duration)
+    total = max(1, round(rps * duration))
     start = asyncio.get_event_loop().time()
     tasks = []
     for i in range(total):
@@ -137,46 +161,60 @@ async def _publish_control(kind: str, extra: dict | None = None):
         pass
 
 
-@service.post("/demo/steady")
-async def demo_steady():
+async def _reset_demo_bucket() -> int:
+    key = f"rl:tb:{DEMO_CLIENT_ID}"
+    return int(await service.state.redis.delete(key))
+
+
+@service.post("/demo/drain")
+async def demo_drain():
     if _scenario_lock.locked():
         return {"ok": False, "reason": "another scenario is running"}
+    plan = _scenario_plan(await _limiter_config())
     async with _scenario_lock:
-        await _publish_control("scenario_start", {"scenario": "steady"})
-        await _scenario_steady(rps=5, duration=5, client_id=DEMO_CLIENT_ID)
-        await _publish_control("scenario_end", {"scenario": "steady"})
-    return {"ok": True}
+        deleted = await _reset_demo_bucket()
+        await _publish_control("reset", {"deleted_keys": deleted})
+        await _publish_control("scenario_start", {"scenario": "drain", "count": plan["drain_count"]})
+        await _scenario_burst(burst=plan["drain_count"], tail_rps=0, tail_duration=0, client_id=DEMO_CLIENT_ID)
+        await _publish_control("scenario_end", {"scenario": "drain", "count": plan["drain_count"]})
+    return {"ok": True, "count": plan["drain_count"]}
+
+
+@service.post("/demo/steady")
+async def demo_steady():
+    return await demo_drain()
 
 
 @service.post("/demo/burst")
 async def demo_burst():
     if _scenario_lock.locked():
         return {"ok": False, "reason": "another scenario is running"}
+    plan = _scenario_plan(await _limiter_config())
     async with _scenario_lock:
-        await _publish_control("scenario_start", {"scenario": "burst"})
-        await _scenario_burst(burst=40, tail_rps=2, tail_duration=5, client_id=DEMO_CLIENT_ID)
-        await _publish_control("scenario_end", {"scenario": "burst"})
-    return {"ok": True}
+        await _publish_control("scenario_start", {"scenario": "burst", "burst": plan["burst_count"], "tail_rps": plan["burst_tail_rps"], "tail_duration": plan["burst_tail_duration"]})
+        await _scenario_burst(burst=plan["burst_count"], tail_rps=plan["burst_tail_rps"], tail_duration=plan["burst_tail_duration"], client_id=DEMO_CLIENT_ID)
+        await _publish_control("scenario_end", {"scenario": "burst", "burst": plan["burst_count"], "tail_rps": plan["burst_tail_rps"], "tail_duration": plan["burst_tail_duration"]})
+    return {"ok": True, "burst": plan["burst_count"], "tail_rps": plan["burst_tail_rps"], "tail_duration": plan["burst_tail_duration"]}
 
 
 @service.post("/demo/sustained")
 async def demo_sustained():
     if _scenario_lock.locked():
         return {"ok": False, "reason": "another scenario is running"}
+    plan = _scenario_plan(await _limiter_config())
     async with _scenario_lock:
-        await _publish_control("scenario_start", {"scenario": "sustained"})
-        await _scenario_steady(rps=15, duration=5, client_id=DEMO_CLIENT_ID)
-        await _publish_control("scenario_end", {"scenario": "sustained"})
-    return {"ok": True}
+        await _publish_control("scenario_start", {"scenario": "sustained", "rps": plan["sustained_rps"], "duration": plan["sustained_duration"]})
+        await _scenario_steady(rps=plan["sustained_rps"], duration=plan["sustained_duration"], client_id=DEMO_CLIENT_ID)
+        await _publish_control("scenario_end", {"scenario": "sustained", "rps": plan["sustained_rps"], "duration": plan["sustained_duration"]})
+    return {"ok": True, "rps": plan["sustained_rps"], "duration": plan["sustained_duration"]}
 
 
 @service.post("/demo/reset")
 async def demo_reset():
     """Drop the demo client's bucket key so the next request sees a full bucket."""
-    key = f"rl:tb:{DEMO_CLIENT_ID}"
-    deleted = await service.state.redis.delete(key)
-    await _publish_control("reset", {"deleted_keys": int(deleted)})
-    return {"ok": True, "deleted": int(deleted)}
+    deleted = await _reset_demo_bucket()
+    await _publish_control("reset", {"deleted_keys": deleted})
+    return {"ok": True, "deleted": deleted}
 
 
 @service.post("/demo/single")

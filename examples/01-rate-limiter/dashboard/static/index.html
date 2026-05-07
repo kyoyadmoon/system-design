@@ -64,11 +64,26 @@
     </main>
 
     <footer class="controls">
-        <button id="btn-single"    data-scenario="single">Single request</button>
-        <button id="btn-steady"    data-scenario="steady">Steady (5 rps × 5s)</button>
-        <button id="btn-burst"     data-scenario="burst">Burst (40 + 2 rps tail)</button>
-        <button id="btn-sustained" data-scenario="sustained">Sustained (15 rps × 5s)</button>
-        <button id="btn-reset"     data-scenario="reset" class="secondary">Reset bucket</button>
+        <button id="btn-single" data-scenario="single">
+            <span class="button-title">Send 1 request</span>
+            <span class="button-subtitle">consume one token</span>
+        </button>
+        <button id="btn-drain" data-scenario="drain">
+            <span class="button-title">Drain then refill</span>
+            <span class="button-subtitle">loading config...</span>
+        </button>
+        <button id="btn-burst" data-scenario="burst">
+            <span class="button-title">Overflow capacity</span>
+            <span class="button-subtitle">loading config...</span>
+        </button>
+        <button id="btn-sustained" data-scenario="sustained">
+            <span class="button-title">Hold overload</span>
+            <span class="button-subtitle">loading config...</span>
+        </button>
+        <button id="btn-reset" data-scenario="reset" class="secondary">
+            <span class="button-title">Reset demo bucket</span>
+            <span class="button-subtitle">restore full tokens</span>
+        </button>
     </footer>
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>

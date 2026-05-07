@@ -75,13 +75,13 @@ The visualizer has five controls:
 
 | Button | Traffic | Expected behavior |
 |---|---:|---|
-| `Single request` | 1 request | Consumes 1 token if the bucket is not empty. |
-| `Steady (5 rps × 5s)` | 5 requests/sec for 5 sec | Matches the default refill rate, so most or all requests should pass. |
-| `Burst (40 + 2 rps tail)` | 40 immediate requests, then 2 rps for 5 sec | Drains the bucket, shows `429`, then shows gradual recovery. |
-| `Sustained (15 rps × 5s)` | 15 requests/sec for 5 sec | Exceeds refill rate; accepted traffic settles near 5/sec by default. |
-| `Reset bucket` | Deletes the dashboard demo bucket key | Resets the visualizer counters and starts the demo client from a full bucket. |
+| `Send 1 request` | 1 request | Consumes 1 token if the bucket is not empty. |
+| `Drain then refill` | Resets the demo bucket, then sends `BUCKET_SIZE` requests immediately | Drains the bucket to near zero, then shows refill at the configured `REFILL_RATE_PER_SEC`. |
+| `Overflow capacity` | Sends more than the current `BUCKET_SIZE` immediately, then continues at the current refill rate for a short tail | The initial burst should create `429`; the tail shows recovery as new tokens become available. |
+| `Hold overload` | Sends sustained traffic above the current refill rate | Drains the bucket over time, then accepted traffic settles near the configured refill rate. |
+| `Reset demo bucket` | Deletes the dashboard demo bucket key | Resets the visualizer counters and starts the demo client from a full bucket. |
 
-The bucket fill syncs to real Redis decisions. Between events, the browser advances the fill locally in 100ms ticks; with `REFILL_RATE_PER_SEC=5`, that visible step is 0.5 token per tick.
+The dashboard reads the active limiter config from `/config`, then updates button labels and scenario parameters from the current `BUCKET_SIZE` and `REFILL_RATE_PER_SEC`. The bucket fill syncs to real Redis decisions. Between events, the browser advances the fill locally in 100ms ticks; with `REFILL_RATE_PER_SEC=1`, that visible step is 0.1 token per tick.
 
 ## CLI scenarios
 

@@ -18,6 +18,11 @@ const els = {
     readoutCap: document.getElementById('readout-cap'),
     flyLayer: document.getElementById('fly-layer'),
     log: document.getElementById('event-log'),
+    buttons: {
+        drain: document.getElementById('btn-drain'),
+        burst: document.getElementById('btn-burst'),
+        sustained: document.getElementById('btn-sustained'),
+    },
 };
 
 let bucketSize = 20;
@@ -259,11 +264,38 @@ function connectSSE() {
 
 const SCENARIO_PATH = {
     single: '/demo/single',
-    steady: '/demo/steady',
+    drain: '/demo/drain',
     burst:  '/demo/burst',
     sustained: '/demo/sustained',
     reset:  '/demo/reset',
 };
+
+function fmtRate(value) {
+    return Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+function setButtonCopy(btn, title, subtitle) {
+    btn.innerHTML = `<span class="button-title">${title}</span><span class="button-subtitle">${subtitle}</span>`;
+}
+
+function updateScenarioButtonCopy(plan) {
+    if (!plan) return;
+    setButtonCopy(
+        els.buttons.drain,
+        'Drain then refill',
+        `${plan.drain_count} requests now; then refill ${fmtRate(refillPerSec)}/s`,
+    );
+    setButtonCopy(
+        els.buttons.burst,
+        'Overflow capacity',
+        `${plan.burst_count} now, then ${fmtRate(plan.burst_tail_rps)}/s for ${plan.burst_tail_duration}s`,
+    );
+    setButtonCopy(
+        els.buttons.sustained,
+        'Hold overload',
+        `${fmtRate(plan.sustained_rps)} rps for ${plan.sustained_duration}s; limit is ${fmtRate(refillPerSec)}/s`,
+    );
+}
 
 function wireButtons() {
     document.querySelectorAll('button[data-scenario]').forEach(btn => {
@@ -272,8 +304,10 @@ function wireButtons() {
             const path = SCENARIO_PATH[name];
             if (!path) return;
             btn.disabled = true;
-            const original = btn.textContent;
-            if (name !== 'single' && name !== 'reset') btn.textContent = 'running…';
+            const original = btn.innerHTML;
+            if (name !== 'single' && name !== 'reset') {
+                btn.innerHTML = '<span class="button-title">Running scenario...</span><span class="button-subtitle">wait for events</span>';
+            }
             try {
                 const r = await fetch(path, { method: 'POST' });
                 const data = await r.json().catch(() => ({}));
@@ -284,7 +318,7 @@ function wireButtons() {
                 appendLog(`${fmtTs(Date.now())}  scenario error: ${e}`, 'ctrl');
             } finally {
                 btn.disabled = false;
-                btn.textContent = original;
+                btn.innerHTML = original;
             }
         });
     });
@@ -298,6 +332,7 @@ async function loadConfig() {
         const cfg = await r.json();
         if (typeof cfg.bucket_size === 'number') bucketSize = cfg.bucket_size;
         if (typeof cfg.refill_per_sec === 'number') refillPerSec = cfg.refill_per_sec;
+        updateScenarioButtonCopy(cfg.scenario_plan);
     } catch (e) {
         console.warn('config fetch failed', e);
     }
